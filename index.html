@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JhaKitchen Pro - Invoice Generator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- External Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+            color: #374151;
+        }
+        .accordion-header { cursor: pointer; user-select: none; }
+        .accordion-content { max-height: 0; overflow: hidden; transition: max-height 0.4s ease-in-out; }
+        .accordion-content.open { max-height: 5000px; }
+        .item-card { 
+            transition: transform 0.1s ease-in-out, box-shadow 0.1s ease-in-out, background-color 0.2s, border-color 0.2s;
+            position: relative;
+        }
+        .item-card:hover { transform: translateY(-2px); box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1); }
+        .selected-item {
+            border: 2px solid #10B981 !important;
+            background-color: #ffffff;
+        }
+        .delete-item-btn {
+            position: absolute;
+            top: -5px;
+            right: -5px;
+            background-color: #ef4444; /* red-500 */
+            color: white;
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            border: 1px solid white;
+            line-height: 1;
+        }
+        .modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; overflow: auto; background-color: rgba(0,0,0,0.5); }
+        .modal-content { background-color: #fefefe; margin: 10% auto; padding: 24px; border: 1px solid #888; width: 90%; max-width: 500px; border-radius: 12px; }
+        .draggable-row { cursor: move; }
+        .dragging { opacity: 0.5; background: #f0f8ff; }
+
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-7xl mx-auto space-y-8">
+        <!-- Header -->
+        <div class="bg-white rounded-2xl shadow-xl p-6 md:p-10">
+            <div class="flex flex-col items-center justify-center text-center">
+                <img src="https://files.catbox.moe/s2aqg3.png" alt="JhaKitchen Catering Services Logo" class="h-24 mb-4">
+                <h1 class="text-4xl md:text-5xl font-extrabold text-indigo-700 mb-1">JhaKitchen Catering Services</h1>
+                <p class="text-gray-500 text-sm">Chalsa, Jalpaiguri, West Bengal, India, Pin Code - 735206</p>
+                <p class="text-gray-500 text-sm font-semibold mt-1">Contact: +918759570462 | Prop: Mithilesh Jha</p>
+            </div>
+        </div>
+
+        <!-- Main App Body -->
+        <div class="bg-white rounded-2xl shadow-xl p-6 md:p-10">
+            <p class="text-center text-gray-600 mb-8 font-semibold text-lg">Select items to generate a bill</p>
+            
+            <!-- Customer and Bill Info -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8 p-6 bg-gray-50 rounded-xl border">
+                <div>
+                    <label for="customerName" class="block text-sm font-medium text-gray-700">Customer Name</label>
+                    <input type="text" id="customerName" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm p-2" placeholder="Enter customer name">
+                </div>
+                <div>
+                    <label for="customerNumber" class="block text-sm font-medium text-gray-700">Customer Number</label>
+                    <input type="text" id="customerNumber" value="+91" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm p-2" placeholder="+919876543210">
+                </div>
+                <div>
+                    <label for="billDate" class="block text-sm font-medium text-gray-700">Bill Date</label>
+                    <input type="date" id="billDate" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm p-2">
+                </div>
+                 <input type="hidden" id="invoiceId" value="">
+            </div>
+            
+            <!-- Item Selection Sections -->
+            <div id="item-selection" class="space-y-6 mb-8">
+                <!-- Items will be generated here by JavaScript -->
+            </div>
+        </div>
+
+        <!-- Invoice Display Section -->
+        <div id="invoice-section" class="bg-white rounded-2xl shadow-xl p-6 md:p-10">
+            <h2 class="text-3xl font-bold text-center text-gray-800 mb-6">Generated Invoice</h2>
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-gray-200">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Item</th>
+                            <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Quantity / Details</th>
+                            <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="invoice-items" class="bg-white divide-y divide-gray-200">
+                        <!-- Invoice items will be dynamically added here -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Total and Controls -->
+            <div class="flex flex-col md:flex-row justify-between items-start gap-8 mt-8">
+                <div class="w-full md:w-auto">
+                    <!-- Digital Signature -->
+                    <div id="signature-block" class="p-4 border border-gray-200 rounded-lg bg-gray-50 flex items-center space-x-4">
+                        <svg class="h-12 w-12 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                        <div>
+                            <p class="font-bold text-green-600">Signature Valid</p>
+                            <p class="text-xs text-gray-500">Digitally signed by JhaKitchen</p>
+                            <p class="text-xs text-gray-500" id="signature-date">Date: </p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="w-full md:w-1/2">
+                    <div class="p-4 bg-gray-50 rounded-xl shadow-inner border">
+                        <div class="flex justify-between items-center text-gray-600 mt-2">
+                            <span class="font-semibold text-lg text-gray-700">Quoted Price:</span>
+                            <input type="number" id="quotedPrice" min="0" value="0" class="w-40 text-right rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm p-1">
+                        </div>
+                        <div class="flex justify-between items-center text-gray-600 mt-2">
+                            <span>Advance Amount:</span>
+                            <input type="number" id="advanceAmount" min="0" value="0" class="w-40 text-right rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm p-1">
+                        </div>
+                        <div class="flex justify-between font-bold text-2xl text-gray-800 mt-4 border-t-2 pt-2 border-gray-300">
+                            <span>Balance Due:</span>
+                            <span id="balanceDue">₹0.00</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+             <!-- Action Buttons -->
+            <div class="mt-8 grid grid-cols-2 md:grid-cols-4 gap-4">
+                <button id="save-bill" class="w-full px-6 py-3 bg-blue-600 text-white rounded-lg shadow-md hover:bg-blue-700 transition-colors font-semibold">Save Invoice</button>
+                <button id="download-bill" class="w-full px-6 py-3 bg-indigo-600 text-white rounded-lg shadow-md hover:bg-indigo-700 transition-colors font-semibold">Download PDF</button>
+                <button id="whatsapp-btn" class="w-full px-6 py-3 bg-green-500 text-white rounded-lg shadow-md hover:bg-green-600 transition-colors font-semibold">Send via WhatsApp</button>
+                <button id="clear-bill" class="w-full px-6 py-3 bg-red-500 text-white rounded-lg shadow-md hover:bg-red-600 transition-colors font-semibold">Clear Current Bill</button>
+            </div>
+        </div>
+
+         <!-- Retrieve Invoice Section -->
+         <div id="retrieve-invoice-section" class="bg-white rounded-2xl shadow-xl p-6 md:p-10">
+            <h2 class="text-2xl font-bold text-center text-gray-800 mb-4">Load Invoice by Token</h2>
+            <div class="flex items-center justify-center space-x-2">
+                <input type="number" id="token-input" class="flex-grow rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm p-2" placeholder="Enter Invoice Token ID...">
+                <button id="load-by-token-btn" class="px-4 py-2 bg-gray-600 text-white rounded-md shadow-sm hover:bg-gray-700 transition-colors">Load</button>
+            </div>
+        </div>
+
+         <!-- Saved Invoices Section -->
+        <div id="saved-invoices-section" class="bg-white rounded-2xl shadow-xl p-6 md:p-10">
+            <h2 class="text-3xl font-bold text-center text-gray-800 mb-6">Saved Invoices</h2>
+            <div id="saved-invoices-list" class="overflow-x-auto">
+                <!-- Saved invoices will be listed here -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal for adding new permanent items -->
+    <div id="addItemModal" class="modal">
+        <div class="modal-content">
+            <h3 class="text-lg font-bold mb-4">Add New Item to <span id="modalCategoryName"></span></h3>
+            <input type="hidden" id="modalCategoryKey">
+            <div>
+                <label for="newItemName" class="block text-sm font-medium text-gray-700">Item Name</label>
+                <input type="text" id="newItemName" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2" placeholder="e.g., Paneer Butter Masala">
+            </div>
+            <div class="mt-4">
+                <label for="newItemPrice" class="block text-sm font-medium text-gray-700">Price (Optional)</label>
+                <input type="number" id="newItemPrice" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2" placeholder="e.g., 250">
+            </div>
+            <div class="mt-6 flex justify-end space-x-3">
+                <button id="closeModalBtn" class="px-4 py-2 bg-gray-300 text-gray-800 rounded-md hover:bg-gray-400">Cancel</button>
+                <button id="saveNewItemBtn" class="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700">Save Item</button>
+            </div>
+        </div>
+    </div>
+
+<script>
+    // --- INITIAL DATA & STATE ---
+    let allItems = {};
+    const defaultItems = {
+        "Puja Items": [
+            { name: "DHUPKATI" }, { name: "DEEP" }, { name: "GAMCHA" }
+        ],
+        "Modikhana Dukan": [
+            { name: "RICE" }, { name: "JEERA RICE" }, { name: "NUNIYA AATAV CHAWAL" }, { name: "MUNG DAAL" }, 
+            { name: "MASHUR DAAL" }, { name: "CHANA DAAL" }, { name: "KALAI DAAL" }, { name: "GOTA KALAI" }, 
+            { name: "MATAR DAAL" }, { name: "RAJMA" }, { name: "KABULI CHANA" }, { name: "GOTA MATAR" }, 
+            { name: "GOTA CHANA" }, { name: "ARHAR DAAL" }, { name: "SARSO OIL" }, { name: "REFINED OIL" }, 
+            { name: "HALDI POWDER" }, { name: "CHILLI POWDER" }, { name: "DHANIYA POWDER" }, { name: "JEERA POWDER" }, 
+            { name: "KASHMIRI MIRCH POWDER" }, { name: "AMCHOOR MASALA POWDER" }, { name: "KADHI POWDER" }, 
+            { name: "GOL MIRCH POWDER" }, { name: "EVEREST MEAT MASALA" }, { name: "EVEREST CHICKEN MASALA" }, 
+            { name: "EVEREST PANEER MASALA" }, { name: "EVEREST SHAHI GARAM MASALA" }, { name: "EVEREST SABJI MASALA" }, 
+            { name: "EVEREST FISH MASALA" }, { name: "EVEREST CHAAT MASALA" }, { name: "JEERA GOTA" }, 
+            { name: "GOTA DHANIYA" }, { name: "PANCH FORAN" }, { name: "MOURI" }, { name: "KALA JEERA" }, 
+            { name: "GOTA METHI" }, { name: "KASTURI METHI" }, { name: "AJWAIN GOTA" }, { name: "RADHNI GOTA" }, 
+            { name: "SUKHA MIRCH" }, { name: "TEJPATTA" }, { name: "HING" }, { name: "CHOTI ILAICHI" }, 
+            { name: "BADI ILAICHI" }, { name: "LONG" }, { name: "DAALCHINI" }, { name: "JAVITRI" }, 
+            { name: "JAI PHAL" }, { name: "WHITE GOL MIRCH" }, { name: "SHAHI JEERA" }, { name: "STAR LONG" }, 
+            { name: "POSTA DANA" }, { name: "KALA SERSO" }, { name: "PEELA SERSO" }, { name: "GHEE" }, 
+            { name: "BUTTER" }, { name: "KESHAR" }, { name: "MILK" }, { name: "SUGAR" }, { name: "FRYZN MATAR" }, 
+            { name: "AAM SAPTO" }, { name: "EMLI" }, { name: "KHEJUR" }, { name: "KAJU" }, { name: "KISMISH" }, 
+            { name: "ALMOND" }, { name: "MUNGFALI" }, { name: "CHERRI PHAL" }, { name: "AANAR" }, { name: "APPLE" }, 
+            { name: "ORENGE JUICE" }, { name: "GULAB JAL" }, { name: "AMUL FRESH CREAM" }, { name: "MAGAJ DANA" }, 
+            { name: "COCONUT POWDER" }, { name: "COCONUT OIL" }, { name: "SOYA SAUCE" }, { name: "TOMATO SAUCE" }, 
+            { name: "VINIGER" }, { name: "RED CHILLI SAUCE" }, { name: "MAIDA" }, { name: "AATA" }, 
+            { name: "BAKING POWDER" }, { name: "RICE POWDER" }, { name: "CORN FLOUR POWDER" }, { name: "SUJI" }, 
+            { name: "BESAN" }, { name: "SADA TEEL" }, { name: "DAAL BORI" }, { name: "PAPAD" }, { name: "CHIPS" }, 
+            { name: "AJINA MOTO" }, { name: "TADKA DAL" }, { name: "NAMAK" }, { name: "STEEL BAR" }, 
+            { name: "DISH BAR" }, { name: "PLATE" }, { name: "GLASS" }, { name: "WATER BOTTLE" }, 
+            { name: "NAPKINS" }, { name: "HAND WASH" }
+        ],
+        "Fish Market": [
+            { name: "KATLA FISH" }, { name: "RAHU FISH" }, { name: "TENGRA FISH" }, { name: "BATA FISH" }, 
+            { name: "ILISH FISH" }, { name: "AAR FISH" }, { name: "PABDA FISH" }, { name: "CHITAL FISH" }, 
+            { name: "SMALL CHINGRI FISH" }, { name: "BIG CHINGRI FISH" }, { name: "DESI CHICKEN" }, 
+            { name: "POULTRY CHICKEN" }, { name: "MUTTON" }, { name: "EGG" }
+        ],
+        "Sabji Market": [
+            { name: "AALU" }, { name: "PYAJ" }, { name: "LEHSUN" }, { name: "ADRAK" }, { name: "CAPCICUM" }, 
+            { name: "BEANS" }, { name: "GAJAR" }, { name: "MATAR SUTTI" }, { name: "DHANIYA PATTA" }, 
+            { name: "PHUL GOBI" }, { name: "BANDHA GOBI" }, { name: "SQUAS" }, { name: "PAPAYA" }, 
+            { name: "SAJNA" }, { name: "PYAJ KALI" }, { name: "BIG BAIGUN" }, { name: "SMALL BAIGAN" }, 
+            { name: "MISTI KUMRA" }, { name: "KACHA KELA" }, { name: "POTAL" }, { name: "KARELA" }, 
+            { name: "KOCHU" }, { name: "POI SAAG" }, { name: "LAAL SAAG" }, { name: "MASROOM" }, 
+            { name: "CANNED BABY CORN" }, { name: "PANEER" }, { name: "SWEET" }
+        ],
+        "Bartan Items": [
+            { name: "ETT" }, { name: "BIG OVEN" }, { name: "SMALL OVEN" }, { name: "BIG KADAHI" }, 
+            { name: "SMALL KADAHI" }, { name: "BOL GAMLA" }, { name: "NET GAMLA" }, { name: "PARAT" }, 
+            { name: "JAG" }, { name: "DEG WITH DHAKKAN" }, { name: "STEEL GAMLA" }, { name: "BALTIN" }, 
+            { name: "STEEL TRAY" }, { name: "HATA" }, { name: "PANI DRUM" }
+        ]
+    };
+    let selectedItems = [];
+    let accordionStates = {};
+
+    // --- NEW: API-BASED DATABASE LOGIC ---
+    
+    function initializeApp() {
+        renderSavedInvoices();
+    }
+
+    async function saveInvoiceToDB() {
+        let invoiceId = document.getElementById('invoiceId').value;
+        if (!invoiceId) {
+            invoiceId = Date.now();
+            document.getElementById('invoiceId').value = invoiceId;
+        }
+
+        const invoiceData = {
+            id: parseInt(invoiceId),
+            customerName: document.getElementById('customerName').value,
+            customerNumber: document.getElementById('customerNumber').value,
+            billDate: document.getElementById('billDate').value,
+            items: selectedItems,
+            quotedPrice: document.getElementById('quotedPrice').value,
+            advanceAmount: document.getElementById('advanceAmount').value,
+            lastModified: new Date().toISOString()
+        };
+
+        try {
+            const response = await fetch('/api/invoices', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(invoiceData)
+            });
+
+            if (!response.ok) throw new Error(`Server error: ${response.statusText}`);
+            
+            alert(`Invoice ${invoiceId} has been saved successfully!`);
+            clearBill(false);
+            renderSavedInvoices();
+        } catch (error) {
+            console.error('Error saving invoice:', error);
+            alert('Could not save the invoice. Please check your connection and try again.');
+        }
+    }
+    
+    async function renderSavedInvoices() {
+        const listDiv = document.getElementById('saved-invoices-list');
+        listDiv.innerHTML = `<p class="text-gray-500">Loading saved invoices...</p>`;
+
+        try {
+            const response = await fetch('/api/invoices');
+            if (!response.ok) throw new Error('Failed to load invoices');
+            
+            const invoices = await response.json();
+            invoices.sort((a, b) => b.id - a.id);
+
+            if (invoices.length === 0) {
+                listDiv.innerHTML = `<p class="text-center text-gray-500">No invoices have been saved yet.</p>`;
+                return;
+            }
+            
+            const table = document.createElement('table');
+            table.className = "min-w-full divide-y divide-gray-200";
+            table.innerHTML = `
+                <thead class="bg-gray-50">
+                    <tr>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Token ID</th>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Customer</th>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Date</th>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="bg-white divide-y divide-gray-200"></tbody>`;
+            
+            const tbody = table.querySelector('tbody');
+            invoices.forEach(inv => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td class="px-4 py-4 whitespace-nowrap text-sm font-semibold text-gray-700">${inv.id}</td>
+                    <td class="px-4 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${inv.customerName || 'N/A'}</td>
+                    <td class="px-4 py-4 whitespace-nowrap text-sm text-gray-500">${inv.billDate || 'N/A'}</td>
+                    <td class="px-4 py-4 whitespace-nowrap text-sm font-medium space-x-2">
+                        <button onclick="loadInvoiceByToken(${inv.id})" class="text-indigo-600 hover:text-indigo-900">Edit</button>
+                        <button onclick="generatePDFForSaved(${inv.id})" class="text-green-600 hover:text-green-900">PDF</button>
+                        <button onclick="deleteInvoice(${inv.id})" class="text-red-600 hover:text-red-900">Delete</button>
+                    </td>`;
+                tbody.appendChild(row);
+            });
+            listDiv.innerHTML = '';
+            listDiv.appendChild(table);
+
+        } catch(error) {
+            console.error('Error rendering invoices:', error);
+            listDiv.innerHTML = `<p class="text-center text-red-500">Could not load saved invoices.</p>`;
+        }
+    }
+    
+    async function loadInvoiceByToken(tokenId) {
+        const idToLoad = parseInt(tokenId);
+        if (isNaN(idToLoad)) {
+            alert("Please enter a valid numeric Token ID.");
+            return;
+        }
+
+        try {
+            const response = await fetch(`/api/invoices?id=${idToLoad}`);
+            if(response.status === 404) {
+                 alert(`No invoice found with Token ID: ${idToLoad}`);
+                 return;
+            }
+            if (!response.ok) throw new Error('Failed to load invoice');
+
+            const inv = await response.json();
+            loadInvoiceFromData(inv);
+            alert(`Invoice ${inv.id} loaded successfully.`);
+            
+        } catch(error) {
+            console.error("Error loading invoice:", error);
+            alert('Could not load the invoice.');
+        }
+    }
+
+    async function deleteInvoice(id) {
+        if (!confirm('Are you sure you want to permanently delete this invoice?')) return;
+        
+        try {
+            const response = await fetch('/api/invoices', {
+                method: 'DELETE',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: id })
+            });
+            if (!response.ok) throw new Error('Failed to delete');
+            
+            renderSavedInvoices();
+            alert('Invoice deleted.');
+        } catch (error) {
+            console.error('Error deleting invoice:', error);
+            alert('Could not delete the invoice.');
+        }
+    }
+
+    // --- ITEM MANAGEMENT & UI RENDERING ---
+    function loadItems() {
+        const storedItems = localStorage.getItem('cateringItems');
+        if (storedItems) {
+            allItems = JSON.parse(storedItems);
+        } else {
+            allItems = JSON.parse(JSON.stringify(defaultItems));
+        }
+    }
+
+    function saveItems() {
+        localStorage.setItem('cateringItems', JSON.stringify(allItems));
+    }
+
+    function renderItemSelection() {
+        const itemSelectionDiv = document.getElementById('item-selection');
+        itemSelectionDiv.innerHTML = '';
+
+        for (const category in allItems) {
+            const categoryDiv = document.createElement('div');
+            categoryDiv.className = 'bg-white p-4 rounded-xl shadow-lg border';
+            const header = document.createElement('div');
+            header.className = 'accordion-header flex justify-between items-center font-bold text-xl text-gray-800';
+            header.innerHTML = `
+                <span>${category}</span>
+                <div class="flex items-center space-x-4">
+                    <button class="add-new-item-btn text-sm bg-indigo-100 text-indigo-700 font-semibold px-3 py-1 rounded-full hover:bg-indigo-200" data-category="${category}">+ Add New</button>
+                    <span class="transform transition-transform duration-300">▼</span>
+                </div>`;
+            
+            const content = document.createElement('div');
+            content.className = 'accordion-content grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 pt-4';
+            
+            header.onclick = (e) => {
+                if (e.target.classList.contains('add-new-item-btn') || e.target.closest('.delete-item-btn')) return;
+                const isOpen = content.classList.toggle('open');
+                header.querySelector('span.transform').classList.toggle('rotate-180');
+                accordionStates[category] = isOpen;
+            };
+            
+            if (accordionStates[category]) {
+                content.classList.add('open');
+                header.querySelector('span.transform').classList.add('rotate-180');
+            }
+
+            allItems[category].forEach(item => {
+                const itemCard = document.createElement('div');
+                itemCard.className = 'item-card bg-gray-100 rounded-lg p-4 text-center cursor-pointer shadow-sm hover:bg-white border-2 border-transparent';
+                itemCard.innerHTML = `<p class="font-semibold text-sm md:text-base pointer-events-none">${item.name}</p>`;
+                
+                if (item.isCustom) {
+                    const deleteBtn = document.createElement('button');
+                    deleteBtn.className = 'delete-item-btn';
+                    deleteBtn.innerHTML = '&times;';
+                    deleteBtn.dataset.category = category;
+                    deleteBtn.dataset.name = item.name;
+                    itemCard.appendChild(deleteBtn);
+                }
+                
+                if (selectedItems.some(i => i.name === item.name)) {
+                    itemCard.classList.add('selected-item');
+                }
+                
+                itemCard.onclick = () => toggleItemSelection(item);
+                content.appendChild(itemCard);
+            });
+            
+            categoryDiv.appendChild(header);
+            categoryDiv.appendChild(content);
+            itemSelectionDiv.appendChild(categoryDiv);
+        }
+    }
+    
+    // --- INVOICE LOGIC ---
+    function toggleItemSelection(item) {
+        const existingItemIndex = selectedItems.findIndex(i => i.name === item.name);
+        if (existingItemIndex > -1) {
+            selectedItems.splice(existingItemIndex, 1);
+        } else {
+            selectedItems.push({ ...item, quantity: '' });
+        }
+        renderInvoice();
+        renderItemSelection();
+    }
+
+    function renderInvoice() {
+        const invoiceBody = document.getElementById('invoice-items');
+        invoiceBody.innerHTML = '';
+
+        if (selectedItems.length === 0) {
+            invoiceBody.innerHTML = `<tr><td colspan="3" class="text-center py-8 text-gray-500">No items selected.</td></tr>`;
+        } else {
+            selectedItems.forEach((item, index) => {
+                const row = document.createElement('tr');
+                row.className = 'draggable-row';
+                row.draggable = true;
+                row.dataset.index = index;
+                row.innerHTML = `
+                    <td class="px-4 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${item.name}</td>
+                    <td class="px-4 py-4 whitespace-nowrap text-sm text-gray-500">
+                        <input type="text" value="${item.quantity}" class="quantity-input w-full md:w-48 border-gray-300 rounded-md p-1" placeholder="e.g. 5 kg" data-index="${index}">
+                    </td>
+                    <td class="px-4 py-4 whitespace-nowrap text-sm text-gray-500">
+                        <button class="remove-btn text-red-600 hover:text-red-900 font-semibold" data-index="${index}">Remove</button>
+                    </td>`;
+                invoiceBody.appendChild(row);
+            });
+        }
+        updateTotals();
+    }
+
+    function updateTotals() {
+        const quotedPrice = parseFloat(document.getElementById('quotedPrice').value) || 0;
+        const advanceAmount = parseFloat(document.getElementById('advanceAmount').value) || 0;
+        const balanceDue = quotedPrice - advanceAmount;
+        document.getElementById('balanceDue').textContent = `₹${balanceDue.toFixed(2)}`;
+        document.getElementById('signature-date').textContent = `Date: ${new Date().toLocaleString('en-IN')}`;
+    }
+    
+    function clearBill(showAlert = true) {
+        selectedItems = [];
+        accordionStates = {};
+        document.getElementById('customerName').value = '';
+        document.getElementById('customerNumber').value = '+91';
+        document.getElementById('billDate').valueAsDate = new Date();
+        document.getElementById('quotedPrice').value = '0';
+        document.getElementById('advanceAmount').value = '0';
+        document.getElementById('invoiceId').value = '';
+        renderInvoice();
+        renderItemSelection();
+        if (showAlert) alert('Bill cleared!');
+    }
+    
+    function loadInvoiceFromData(data) {
+        document.getElementById('customerName').value = data.customerName || '';
+        document.getElementById('customerNumber').value = data.customerNumber || '+91';
+        document.getElementById('billDate').value = data.billDate || '';
+        document.getElementById('quotedPrice').value = data.quotedPrice || '0';
+        document.getElementById('advanceAmount').value = data.advanceAmount || '0';
+        document.getElementById('invoiceId').value = data.id || '';
+        selectedItems = data.items || [];
+        
+        renderInvoice();
+        renderItemSelection();
+        updateTotals();
+        window.scrollTo(0, 0);
+    }
+
+    // --- PDF & WHATSAPP ---
+    function generateInvoiceData(savedInvoice = null) {
+         if (savedInvoice) {
+            return savedInvoice;
+        }
+        return {
+            id: document.getElementById('invoiceId').value || Date.now(),
+            customerName: document.getElementById('customerName').value || 'N/A',
+            customerNumber: document.getElementById('customerNumber').value || 'N/A',
+            billDate: document.getElementById('billDate').value || new Date().toISOString().split('T')[0],
+            items: selectedItems,
+            quotedPrice: parseFloat(document.getElementById('quotedPrice').value) || 0,
+            advanceAmount: parseFloat(document.getElementById('advanceAmount').value) || 0
+        };
+    }
+
+    async function generatePDFForSaved(id) {
+        try {
+            const response = await fetch(`/api/invoices?id=${id}`);
+            if (!response.ok) throw new Error('Failed to fetch invoice for PDF');
+            const invoiceData = await response.json();
+            await generatePDF(invoiceData);
+        } catch (error) {
+            console.error("Could not generate PDF for saved invoice:", error);
+            alert("Failed to get invoice data to generate PDF.");
+        }
+    }
+
+    async function generatePDF(invoiceData) {
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF();
+        doc.setFont('helvetica', 'normal');
+
+        const logoUrl = 'https://files.catbox.moe/s2aqg3.png';
+        const paymentQrUrl = 'https://files.catbox.moe/riuem2.jpg';
+        const checkmarkUrl = 'https://files.catbox.moe/uoasqv.png';
+
+        try {
+            const [logoBase64, paymentQrBase64, checkmarkBase64] = await Promise.all([
+                fetch(logoUrl).then(res => res.blob()).then(blob => new Promise(resolve => {
+                    const reader = new FileReader();
+                    reader.onloadend = () => resolve(reader.result);
+                    reader.readAsDataURL(blob);
+                })),
+                fetch(paymentQrUrl).then(res => res.blob()).then(blob => new Promise(resolve => {
+                    const reader = new FileReader();
+                    reader.onloadend = () => resolve(reader.result);
+                    reader.readAsDataURL(blob);
+                })),
+                fetch(checkmarkUrl).then(res => res.blob()).then(blob => new Promise(resolve => {
+                    const reader = new FileReader();
+                    reader.onloadend = () => resolve(reader.result);
+                    reader.readAsDataURL(blob);
+                }))
+            ]);
+            
+            addPdfContent(doc, invoiceData, logoBase64, paymentQrBase64, checkmarkBase64);
+            doc.save(`JhaKitchen_Invoice_${invoiceData.customerName.replace(/\s/g, '_')}.pdf`);
+
+        } catch(e) {
+            console.error("Could not load images for PDF:", e);
+            addPdfContent(doc, invoiceData, null, null, null); // Proceed without images
+            doc.save(`JhaKitchen_Invoice_${invoiceData.customerName.replace(/\s/g, '_')}.pdf`);
+        }
+    }
+    
+    function addPdfContent(doc, invoiceData, logoBase64, paymentQrBase64, checkmarkBase64) {
+        const balanceDue = (parseFloat(invoiceData.quotedPrice) || 0) - (parseFloat(invoiceData.advanceAmount) || 0);
+        const items = invoiceData.items;
+        const mid = Math.ceil(items.length / 2);
+        const firstHalf = items.slice(0, mid);
+        const secondHalf = items.slice(mid);
+        const itemsInColumns = [];
+        for (let i = 0; i < mid; i++) {
+            const row = [firstHalf[i].name, firstHalf[i].quantity || ''];
+            if (secondHalf[i]) {
+                row.push(secondHalf[i].name, secondHalf[i].quantity || '');
+            } else {
+                row.push('', '');
+            }
+            itemsInColumns.push(row);
+        }
+
+        if (logoBase64) doc.addImage(logoBase64, 'PNG', 15, 12, 25, 25);
+        doc.setFontSize(22);
+        doc.setFont('helvetica', 'bold');
+        doc.text("JhaKitchen Catering Services", 105, 20, { align: 'center' });
+        doc.setFontSize(10);
+        doc.setFont('helvetica', 'normal');
+        doc.text("Chalsa, Jalpaiguri, West Bengal - 735206", 105, 26, { align: 'center' });
+        doc.setFontSize(9);
+        doc.text("Contact: +918759570462 | Prop: Mithilesh Jha", 105, 31, { align: 'center' });
+        
+        doc.setFontSize(18);
+        doc.text("Invoice / Quotation", 15, 50);
+        doc.setFontSize(10);
+        doc.setFont('helvetica', 'bold');
+        doc.text(`Token ID: ${invoiceData.id}`, 195, 48, { align: 'right' });
+
+        doc.setLineWidth(0.5);
+        doc.line(15, 52, 195, 52);
+        doc.setFontSize(11);
+        doc.setFont('helvetica', 'bold');
+        doc.text("Bill To:", 15, 60);
+        doc.setFont('helvetica', 'normal');
+        doc.text(invoiceData.customerName, 15, 65);
+        doc.setFont('helvetica', 'bold');
+        doc.text("Invoice Date:", 140, 60);
+        doc.setFont('helvetica', 'normal');
+        doc.text(invoiceData.billDate, 165, 60);
+        doc.setFont('helvetica', 'bold');
+        doc.text("Contact:", 140, 65);
+        doc.setFont('helvetica', 'normal');
+        doc.text(invoiceData.customerNumber, 157, 65);
+        
+        doc.autoTable({
+            startY: 75,
+            head: [['Item Name', 'Quantity / Details', 'Item Name', 'Quantity / Details']],
+            body: itemsInColumns,
+            theme: 'grid',
+            headStyles: { 
+                fillColor: [0, 0, 0],
+                textColor: [255, 255, 255]
+            },
+            bodyStyles: { fontStyle: 'bold' },
+            styles: { lineWidth: 0.3, lineColor: [0, 0, 0] }
+        });
+        
+        let finalY = doc.lastAutoTable.finalY;
+        let summaryY = finalY + 15;
+        if (summaryY > 230) { 
+            doc.addPage();
+            summaryY = 20;
+        }
+
+        doc.setFontSize(12);
+        doc.setFont('helvetica', 'bold');
+        doc.text("Quoted Price:", 130, summaryY);
+        doc.setFont('helvetica', 'normal');
+        doc.text(`Rs. ${(parseFloat(invoiceData.quotedPrice) || 0).toFixed(2)}`, 195, summaryY, { align: 'right' });
+        doc.setFontSize(10);
+        doc.setFont('helvetica', 'bold');
+        doc.text("Advance Paid:", 130, summaryY + 7);
+        doc.setFont('helvetica', 'normal');
+        doc.text(`Rs. ${(parseFloat(invoiceData.advanceAmount) || 0).toFixed(2)}`, 195, summaryY + 7, { align: 'right' });
+        doc.setLineWidth(0.2);
+        doc.line(130, summaryY + 10, 195, summaryY + 10);
+        doc.setFontSize(14);
+        doc.setFont('helvetica', 'bold');
+        doc.text("Balance Due:", 130, summaryY + 16);
+        doc.text(`Rs. ${balanceDue.toFixed(2)}`, 195, summaryY + 16, { align: 'right' });
+
+        const pageHeight = doc.internal.pageSize.height;
+        if (paymentQrBase64) {
+            doc.setFontSize(10);
+            doc.setFont('helvetica', 'bold');
+            doc.text("Scan to Pay:", 20, pageHeight - 65);
+            doc.addImage(paymentQrBase64, 'JPEG', 20, pageHeight - 60, 40, 40 * (780/593));
+        }
+
+        if (checkmarkBase64) {
+            const date = new Date();
+            const formattedDate = date.toLocaleString('sv-SE').replace(/-/g, '.');
+            doc.addImage(checkmarkBase64, 'PNG', 120, pageHeight - 50, 20, 20);
+            doc.setFontSize(9);
+            doc.setFont('helvetica', 'normal');
+            doc.text("Digitally signed by JhaKitchen", 143, pageHeight - 47);
+            doc.text(`Date: ${formattedDate}`, 143, pageHeight - 42);
+            doc.setFont('helvetica', 'bold');
+            doc.text("for JhaKitchen Catering Services", 130, pageHeight - 25);
+        }
+    }
+
+    async function sendToWhatsApp() {
+        const invoiceData = generateInvoiceData();
+        if (!invoiceData.customerNumber || invoiceData.customerNumber === '+91') {
+            alert('Please enter a customer number to send the invoice.');
+            return;
+        }
+        
+        alert("The PDF will now be downloaded. Please attach this file in the WhatsApp chat that opens.");
+        await generatePDF(invoiceData);
+
+        let message = `Hello *${invoiceData.customerName}*,\n\n`;
+        message += `Here is your catering quotation from *JhaKitchen Catering Services* for the event on *${invoiceData.billDate}*.\n\n`;
+        message += `*--- Items Required ---*\n`;
+        invoiceData.items.forEach(item => { message += `• ${item.name} (${item.quantity || 'N/A'})\n`; });
+        message += `\n*--- Quote Summary ---*\n`;
+        message += `Total Quoted Price: ₹${(parseFloat(invoiceData.quotedPrice) || 0).toFixed(2)}\n`;
+        message += `Advance Paid: ₹${(parseFloat(invoiceData.advanceAmount) || 0).toFixed(2)}\n`;
+        const balanceDue = (parseFloat(invoiceData.quotedPrice) || 0) - (parseFloat(invoiceData.advanceAmount) || 0);
+        message += `*Balance Due: ₹${balanceDue.toFixed(2)}*\n\n`;
+        message += `Thank you for choosing us!\nDigitally Signed - JhaKitchen Catering Services\n\n`;
+        message += "_The invoice PDF with our payment QR code has been downloaded to your device. Please attach it to this chat._";
+
+        const whatsappLink = `https://wa.me/${invoiceData.customerNumber.replace(/\D/g, '')}?text=${encodeURIComponent(message)}`;
+        window.open(whatsappLink, '_blank');
+    }
+
+    // --- MODAL LOGIC ---
+    function setupModal() {
+        const modal = document.getElementById('addItemModal');
+        document.body.addEventListener('click', e => {
+            if(e.target.classList.contains('add-new-item-btn')) {
+                const category = e.target.dataset.category;
+                document.getElementById('modalCategoryName').textContent = category;
+                document.getElementById('modalCategoryKey').value = category;
+                modal.style.display = 'block';
+            }
+        });
+        document.getElementById('closeModalBtn').onclick = () => modal.style.display = 'none';
+        window.onclick = (e) => { if (e.target == modal) modal.style.display = 'none'; }
+        document.getElementById('saveNewItemBtn').onclick = () => {
+            const category = document.getElementById('modalCategoryKey').value;
+            const name = document.getElementById('newItemName').value.trim().toUpperCase();
+            if(name && category) {
+                allItems[category].push({ name, isCustom: true });
+                saveItems();
+                renderItemSelection();
+                modal.style.display = 'none';
+                document.getElementById('newItemName').value = '';
+                document.getElementById('newItemPrice').value = '';
+            } else {
+                alert('Please enter an item name.');
+            }
+        };
+    }
+
+    // --- EVENT LISTENERS ---
+    document.addEventListener('DOMContentLoaded', () => {
+        initializeApp();
+        loadItems();
+        
+        renderItemSelection();
+        renderInvoice();
+        
+        setupModal();
+        document.getElementById('billDate').valueAsDate = new Date();
+
+        const invoiceBody = document.getElementById('invoice-items');
+        let draggedItemIndex = null;
+
+        invoiceBody.addEventListener('dragstart', (e) => {
+            if (e.target.classList.contains('draggable-row')) {
+                draggedItemIndex = parseInt(e.target.dataset.index);
+                setTimeout(() => e.target.classList.add('dragging'), 0);
+            }
+        });
+        invoiceBody.addEventListener('dragend', (e) => {
+            if (e.target.classList.contains('draggable-row')) e.target.classList.remove('dragging');
+        });
+        invoiceBody.addEventListener('dragover', (e) => e.preventDefault());
+        invoiceBody.addEventListener('drop', (e) => {
+            e.preventDefault();
+            const targetRow = e.target.closest('.draggable-row');
+            if (targetRow && draggedItemIndex !== null) {
+                const targetIndex = parseInt(targetRow.dataset.index);
+                const [reorderedItem] = selectedItems.splice(draggedItemIndex, 1);
+                selectedItems.splice(targetIndex, 0, reorderedItem);
+                renderInvoice();
+            }
+            draggedItemIndex = null;
+        });
+
+        invoiceBody.addEventListener('input', (e) => {
+            if (e.target.classList.contains('quantity-input')) {
+                const index = e.target.dataset.index;
+                selectedItems[index].quantity = e.target.value;
+            }
+        });
+        invoiceBody.addEventListener('click', (e) => {
+            if (e.target.classList.contains('remove-btn')) {
+                const index = e.target.dataset.index;
+                selectedItems.splice(index, 1);
+                renderInvoice();
+                renderItemSelection();
+            }
+        });
+        
+        document.getElementById('item-selection').addEventListener('click', (e) => {
+            const deleteBtn = e.target.closest('.delete-item-btn');
+            if(deleteBtn) {
+                e.stopPropagation();
+                const category = deleteBtn.dataset.category;
+                const name = deleteBtn.dataset.name;
+                if (confirm(`Are you sure you want to permanently delete "${name}"?`)) {
+                    allItems[category] = allItems[category].filter(item => item.name !== name);
+                    saveItems();
+                    renderItemSelection();
+                }
+            }
+        });
+
+        document.getElementById('load-by-token-btn').addEventListener('click', () => {
+            const token = document.getElementById('token-input').value;
+            if (token) {
+                loadInvoiceByToken(token);
+            } else {
+                alert("Please enter a Token ID to load.");
+            }
+        });
+
+        document.getElementById('quotedPrice').addEventListener('input', updateTotals);
+        document.getElementById('advanceAmount').addEventListener('input', updateTotals);
+        document.getElementById('save-bill').addEventListener('click', saveInvoiceToDB);
+        document.getElementById('clear-bill').addEventListener('click', () => clearBill(true));
+        document.getElementById('download-bill').addEventListener('click', async () => await generatePDF(generateInvoiceData()));
+        document.getElementById('whatsapp-btn').addEventListener('click', sendToWhatsApp);
+    });
+</script>
+</body>
+</html>
